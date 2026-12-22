@@ -29,7 +29,9 @@
       background: rgba(0,0,0,.96); padding: 48px 56px;
     }
     #viewer.open { display: grid; }
-    #full { max-width: 100%; max-height: 100%; object-fit: contain; }
+    #media-stage { display:grid; place-items:center; width:100%; height:100%; min-width:0; min-height:0; }
+    #media-stage img, #media-stage video { display:block; max-width:100%; max-height:100%; object-fit:contain; }
+    .tile img, .tile video { display:block; width:100%; height:100%; object-fit:cover; }
     #viewer button {
       position: absolute; border: 0; color: white; background: rgba(40,40,40,.65);
       width: 44px; height: 44px; border-radius: 50%; font-size: 25px; cursor: pointer;
@@ -53,126 +55,135 @@
   <section id="viewer" aria-label="Image viewer" aria-modal="true" role="dialog">
     <button id="close" aria-label="Close viewer">×</button>
     <button id="prev" aria-label="Previous image">‹</button>
-    <img id="full" alt="">
+    <div id="media-stage"></div>
     <button id="next" aria-label="Next image">›</button>
   </section>
 
   <script>
     (() => {
-      // The gallery automatically discovers every .b64 file in the repository root.
       const OWNER = 'dustu-world';
       const REPO = 'dustu-world.github.io';
       const BRANCH = 'main';
       const RAW = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/`;
       const MANIFEST = RAW + 'images.json';
-
+      const IMAGE_EXT = new Set(['jpg','jpeg','png','gif','webp','avif','bmp','svg']);
+      const VIDEO_EXT = new Set(['webm','mp4','m4v','mov','ogv']);
       const gallery = document.getElementById('gallery');
       const status = document.getElementById('status');
       const viewer = document.getElementById('viewer');
-      const full = document.getElementById('full');
-      const imageCache = new Map();
-      let images = [];
-      let current = 0;
+      const stage = document.getElementById('media-stage');
+      let items = [], current = 0;
 
-      function loadImage(file) {
-        if (!imageCache.has(file.name)) {
-          const promise = fetch(RAW + encodeURIComponent(file.name))
-            .then(response => {
-              if (!response.ok) throw new Error(`Could not load ${file.name}`);
-              return response.text();
-            })
-            .then(text => {
-              const base64 = text.trim().replace(/^data:image\/png;base64,/i, '').replace(/\s/g, '');
-              const mime = base64.startsWith('/9j/') ? 'image/jpeg'
-                : base64.startsWith('iVBORw0KGgo') ? 'image/png'
-                : base64.startsWith('R0lGOD') ? 'image/gif'
-                : base64.startsWith('UklGR') ? 'image/webp'
-                : 'application/octet-stream';
-              return `data:${mime};base64,${base64}`;
-            });
-          imageCache.set(file.name, promise);
+      function extension(name) { return name.split('.').pop().toLowerCase(); }
+      function kind(name) {
+        const ext = extension(name);
+        if (ext === 'b64') return 'image';
+        if (IMAGE_EXT.has(ext)) return 'image';
+        if (VIDEO_EXT.has(ext)) return 'video';
+        return null;
+      }
+      function directUrl(file) {
+        return RAW + file.split('/').map(encodeURIComponent).join('/');
+      }
+      async function b64Url(file) {
+        const response = await fetch(directUrl(file));
+        if (!response.ok) throw new Error('Could not load ' + file);
+        const text = (await response.text()).trim();
+        const match = text.match(/^data:(image\/[a-z0-9.+-]+);base64,/i);
+        const base64 = text.replace(/^data:[^,]+,/i, '').replace(/\s/g, '');
+        const mime = match ? match[1].toLowerCase()
+          : base64.startsWith('/9j/') ? 'image/jpeg'
+          : base64.startsWith('iVBORw0KGgo') ? 'image/png'
+          : base64.startsWith('R0lGOD') ? 'image/gif'
+          : base64.startsWith('UklGR') ? 'image/webp'
+          : base64.startsWith('Qk') ? 'image/bmp'
+          : 'application/octet-stream';
+        return `data:${mime};base64,${base64}`;
+      }
+      function source(file) { return extension(file) === 'b64' ? b64Url(file) : Promise.resolve(directUrl(file)); }
+      function makeMedia(file, thumbnail=false) {
+        const type = kind(file);
+        const el = document.createElement(type === 'video' ? 'video' : 'img');
+        if (type === 'video') {
+          el.muted = thumbnail;
+          el.loop = thumbnail;
+          el.autoplay = thumbnail;
+          el.playsInline = true;
+          el.controls = !thumbnail;
+          if (thumbnail) el.preload = 'metadata';
+        } else {
+          el.alt = file;
+          if (thumbnail) { el.loading = 'lazy'; el.decoding = 'async'; }
         }
-        return imageCache.get(file.name);
+        el.setAttribute('aria-label', file);
+        return el;
       }
-
-      async function showImage(index) {
-        if (!images.length) return;
-        current = (index + images.length) % images.length;
-        full.alt = images[current].name;
-        full.src = await loadImage(images[current]);
+      async function setSource(el, file) {
+        el.src = await source(file);
+        if (el.tagName === 'VIDEO' && el.muted) el.play().catch(() => {});
+      }
+      async function show(index) {
+        if (!items.length) return;
+        current = (index + items.length) % items.length;
+        stage.replaceChildren();
+        const el = makeMedia(items[current], false);
+        stage.appendChild(el);
         viewer.classList.add('open');
+        try { await setSource(el, items[current]); }
+        catch (error) { console.error(error); el.alt = 'Could not load ' + items[current]; }
       }
-
-      function closeViewer() {
+      function close() {
         viewer.classList.remove('open');
-        full.removeAttribute('src');
+        stage.replaceChildren();
       }
-
-      async function buildGallery() {
+      async function build() {
         try {
-          const response = await fetch(MANIFEST + '?v=' + Date.now(), { cache: 'no-store' });
-          if (!response.ok) throw new Error(`Image manifest returned ${response.status}`);
-          const filenames = await response.json();
-          images = filenames
-            .filter(name => typeof name === 'string' && name.toLowerCase().endsWith('.b64'))
-            .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-            .map(name => ({ name }));
-
-          if (!images.length) {
-            status.textContent = 'No .b64 images found in the repository root.';
-            return;
-          }
-
+          const response = await fetch(MANIFEST + '?v=' + Date.now(), {cache:'no-store'});
+          if (!response.ok) throw new Error('Manifest returned ' + response.status);
+          const names = await response.json();
+          items = names.filter(name => typeof name === 'string' && kind(name))
+            .sort((a,b) => a.localeCompare(b, undefined, {numeric:true}));
+          if (!items.length) { status.textContent = 'No supported media files found in the repository root.'; return; }
           const fragment = document.createDocumentFragment();
-          images.forEach((file, index) => {
+          items.forEach((file,index) => {
             const button = document.createElement('button');
-            button.className = 'tile';
-            button.type = 'button';
-            button.setAttribute('aria-label', `Open ${file.name}`);
-            const img = document.createElement('img');
-            img.alt = file.name;
-            img.loading = 'lazy';
-            img.decoding = 'async';
-            button.appendChild(img);
-            img.__galleryFile = file;
-            button.addEventListener('click', () => showImage(index));
+            button.className = 'tile'; button.type = 'button';
+            button.setAttribute('aria-label','Open ' + file);
+            const media = makeMedia(file,true);
+            button.appendChild(media);
+            media.__galleryFile = file;
+            button.addEventListener('click', () => show(index));
             fragment.appendChild(button);
-
-            // Load thumbnails only when they approach the viewport.
-            observer.observe(img);
+            observer.observe(media);
           });
           gallery.appendChild(fragment);
           status.remove();
         } catch (error) {
-          status.textContent = 'Could not load the image list. Check that the repository is public and try refreshing.';
+          status.textContent = 'Could not load the media list. Refresh and check the repository Actions workflow.';
           console.error(error);
         }
       }
-
       const observer = new IntersectionObserver(entries => {
         entries.forEach(entry => {
           if (!entry.isIntersecting) return;
           const file = entry.target.__galleryFile;
           if (file) {
-            loadImage(file).then(src => { entry.target.src = src; })
-              .catch(error => console.error(error));
+            setSource(entry.target,file).catch(console.error);
             observer.unobserve(entry.target);
           }
         });
-      }, { rootMargin: '300px' });
-
-      document.getElementById('close').addEventListener('click', closeViewer);
-      document.getElementById('prev').addEventListener('click', () => showImage(current - 1));
-      document.getElementById('next').addEventListener('click', () => showImage(current + 1));
-      viewer.addEventListener('click', event => { if (event.target === viewer) closeViewer(); });
-      document.addEventListener('keydown', event => {
+      }, {rootMargin:'300px'});
+      document.getElementById('close').addEventListener('click',close);
+      document.getElementById('prev').addEventListener('click',()=>show(current-1));
+      document.getElementById('next').addEventListener('click',()=>show(current+1));
+      viewer.addEventListener('click',event=>{if(event.target===viewer)close();});
+      document.addEventListener('keydown',event=>{
         if (!viewer.classList.contains('open')) return;
-        if (event.key === 'Escape') closeViewer();
-        if (event.key === 'ArrowLeft') showImage(current - 1);
-        if (event.key === 'ArrowRight') showImage(current + 1);
+        if (event.key==='Escape') close();
+        if (event.key==='ArrowLeft') show(current-1);
+        if (event.key==='ArrowRight') show(current+1);
       });
-
-      buildGallery();
+      build();
     })();
   </script>
 </body>
