@@ -5,6 +5,19 @@ on:
     branches: [main]
     paths:
       - '**.b64'
+      - '**.jpg'
+      - '**.jpeg'
+      - '**.png'
+      - '**.gif'
+      - '**.webp'
+      - '**.avif'
+      - '**.bmp'
+      - '**.svg'
+      - '**.webm'
+      - '**.mp4'
+      - '**.m4v'
+      - '**.mov'
+      - '**.ogv'
 
 permissions:
   contents: write
@@ -23,7 +36,7 @@ jobs:
 
           files = sorted(
               (p.name for p in Path('.').iterdir()
-               if p.is_file() and p.name.lower().endswith('.b64')),
+               if p.is_file() and p.suffix.lower() in {'.b64', '.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.bmp', '.svg', '.webm', '.mp4', '.m4v', '.mov', '.ogv'}),
               key=str.casefold
           )
           Path('images.json').write_text(
