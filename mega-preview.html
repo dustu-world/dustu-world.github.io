@@ -30,9 +30,7 @@ h1{margin:0;font-size:20px}#status{color:#aaa;margin-top:6px;font-size:13px}
 <header><h1>MEGA media preview</h1><div id="status">Locked</div></header>
 <main id="gallery"></main>
 <section id="viewer" role="dialog" aria-modal="true"><button id="close" aria-label="Close">×</button><div id="stage"></div></section>
-<script type="module">
-import { File as MegaFile } from 'https://unpkg.com/megajs@1/dist/main.browser-es.mjs';
-
+<script>
 const FOLDER_URL = 'https://mega.nz/folder/Nc5mSRra#Si50QIBpwdszwbOVrRYJnA';
 const IMAGE_EXT = new Set(['jpg','jpeg','png','gif','webp','avif','bmp']);
 const VIDEO_EXT = new Set(['webm','mp4','m4v','mov','ogv']);
@@ -106,6 +104,8 @@ async function makeTile(entry){
 }
 async function start(){
   try{
+    status.textContent='Loading MEGA library…';
+    const { File: MegaFile } = await import('https://unpkg.com/megajs@1/dist/main.browser-es.mjs');
     const folder=MegaFile.fromURL(FOLDER_URL);
     folder.api.userAgent=null;
     await folder.loadAttributes();
