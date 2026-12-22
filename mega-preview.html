@@ -89,10 +89,11 @@ async function makeTile(entry){
       status.textContent='Preparing MEGA video player for '+path+'…';
       try{
         const shareUrl=await node.link();
-        const match=shareUrl.match(/mega\\.nz\\/file\\/([^#]+)#(.+)/);
+        const parts=shareUrl.split('/file/')[1]?.split('#');
+        const match=parts && parts.length===2 ? parts : null;
         if(!match)throw new Error('MEGA did not return a file share URL');
         const frame=document.createElement('iframe');
-        frame.src='https://mega.nz/embed/'+match[1]+'#'+match[2];
+        frame.src='https://mega.nz/embed/'+match[0]+'#'+match[1];
         frame.allow='autoplay; fullscreen; picture-in-picture';
         frame.allowFullscreen=true;
         frame.referrerPolicy='no-referrer';
