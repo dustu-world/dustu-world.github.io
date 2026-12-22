@@ -63,8 +63,8 @@
       const OWNER = 'dustu-world';
       const REPO = 'dustu-world.github.io';
       const BRANCH = 'main';
-      const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/`;
       const RAW = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/`;
+      const MANIFEST = RAW + 'images.json';
 
       const gallery = document.getElementById('gallery');
       const status = document.getElementById('status');
@@ -105,14 +105,13 @@
 
       async function buildGallery() {
         try {
-          const response = await fetch(API + `?ref=${BRANCH}`, {
-            headers: { Accept: 'application/vnd.github+json' }
-          });
-          if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
-          const files = await response.json();
-          images = files
-            .filter(file => file.type === 'file' && file.name.toLowerCase().endsWith('.b64'))
-            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+          const response = await fetch(MANIFEST + '?v=' + Date.now(), { cache: 'no-store' });
+          if (!response.ok) throw new Error(`Image manifest returned ${response.status}`);
+          const filenames = await response.json();
+          images = filenames
+            .filter(name => typeof name === 'string' && name.toLowerCase().endsWith('.b64'))
+            .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+            .map(name => ({ name }));
 
           if (!images.length) {
             status.textContent = 'No .b64 images found in the repository root.';
