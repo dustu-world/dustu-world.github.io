@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080808">
+<title>MEGA Gallery Preview</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#080808;color:#eee;font:15px system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;padding:16px 20px;background:#111e;border-bottom:1px solid #292929;backdrop-filter:blur(14px)}
+h1{margin:0;font-size:20px}#status{color:#aaa;margin-top:6px;font-size:13px}
+#gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:5px}
+.tile{position:relative;aspect-ratio:1;background:#171717;border:0;padding:0;overflow:hidden;color:#ddd;cursor:pointer}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}.tile .name{position:absolute;left:0;right:0;bottom:0;padding:24px 8px 8px;text-align:left;font-size:12px;overflow-wrap:anywhere;background:linear-gradient(transparent,#000c)}
+.tile .type{position:absolute;top:8px;left:8px;background:#000b;padding:4px 7px;border-radius:5px;font-size:11px}
+#viewer{display:none;position:fixed;inset:0;z-index:5;background:#000f;place-items:center;padding:55px 5vw}
+#viewer.open{display:grid}#stage{width:100%;height:100%;display:grid;place-items:center}#stage img,#stage iframe{max-width:100%;max-height:100%;width:min(100%,1200px);height:min(100%,85vh);object-fit:contain;border:0}
+#close{position:absolute;right:16px;top:12px;width:42px;height:42px;border:0;border-radius:50%;background:#333;color:white;font-size:24px;cursor:pointer}
+@media(max-width:900px){#gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:600px){#gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px}}
+</style>
+</head>
+<body>
+<header><h1>MEGA media preview</h1><div id="status">Connecting to the shared folder…</div></header>
+<main id="gallery"></main>
+<section id="viewer" role="dialog" aria-modal="true"><button id="close" aria-label="Close">×</button><div id="stage"></div></section>
+<script type="module">
+import { File as MegaFile } from 'https://unpkg.com/megajs@1/dist/main.browser-es.mjs';
+
+const FOLDER_URL = 'https://mega.nz/folder/Nc5mSRra#Si50QIBpwdszwbOVrRYJnA';
+const IMAGE_EXT = new Set(['jpg','jpeg','png','gif','webp','avif','bmp']);
+const VIDEO_EXT = new Set(['webm','mp4','m4v','mov','ogv']);
+const gallery = document.querySelector('#gallery');
+const status = document.querySelector('#status');
+const viewer = document.querySelector('#viewer');
+const stage = document.querySelector('#stage');
+const objectUrls = new Set();
+
+function extension(name){return name.split('.').pop().toLowerCase()}
+function mediaType(file){const ext=extension(file.name);return IMAGE_EXT.has(ext)?'image':VIDEO_EXT.has(ext)?'video':null}
+function mime(file){const ext=extension(file.name);return ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',avif:'image/avif',bmp:'image/bmp',webm:'video/webm',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',ogv:'video/ogg'})[ext]||'application/octet-stream'}
+function allFiles(folder,path=''){let out=[];for(const node of folder.children||[]){const next=path?path+'/'+node.name:node.name;if(node.directory)out=out.concat(allFiles(node,next));else if(mediaType(node))out.push({node,path:next});}return out}
+function openViewer(){viewer.classList.add('open')}
+function closeViewer(){viewer.classList.remove('open');stage.replaceChildren()}
+document.querySelector('#close').addEventListener('click',closeViewer);
+viewer.addEventListener('click',e=>{if(e.target===viewer)closeViewer()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeViewer()});
+window.addEventListener('beforeunload',()=>objectUrls.forEach(URL.revokeObjectURL));
+
+async function imageObjectUrl(file){
+  const data=await file.downloadBuffer();
+  const blob=new Blob([data],{type:mime(file)});
+  const url=URL.createObjectURL(blob);objectUrls.add(url);return url;
+}
+async function makeTile(entry){
+  const {node,path}=entry;
+  const button=document.createElement('button');button.className='tile';button.type='button';button.title=path;
+  const type=mediaType(node);
+  if(type==='image'){
+    const img=document.createElement('img');img.alt=node.name;img.loading='lazy';img.dataset.file='1';button.append(img);
+    const observer=new IntersectionObserver(async records=>{
+      if(!records.some(r=>r.isIntersecting))return;observer.disconnect();
+      try{img.src=await imageObjectUrl(node)}catch(err){img.alt='Preview unavailable: '+node.name;console.error(err)}
+    },{rootMargin:'250px'});observer.observe(img);
+  }else{
+    const marker=document.createElement('span');marker.className='type';marker.textContent='VIDEO';button.append(marker);
+  }
+  const label=document.createElement('span');label.className='name';label.textContent=path;button.append(label);
+  button.addEventListener('click',async()=>{
+    stage.replaceChildren();openViewer();
+    if(type==='image'){
+      const img=document.createElement('img');img.alt=node.name;img.style.maxWidth='100%';img.style.maxHeight='100%';stage.append(img);
+      try{img.src=await imageObjectUrl(node)}catch(err){status.textContent='Could not decrypt '+path;console.error(err)}
+    }else{
+      status.textContent='Preparing MEGA video player for '+path+'…';
+      try{
+        const shareUrl=await node.link();
+        const match=shareUrl.match(/mega\\.nz\\/file\\/([^#]+)#(.+)/);
+        if(!match)throw new Error('MEGA did not return a file share URL');
+        const frame=document.createElement('iframe');
+        frame.src='https://mega.nz/embed/'+match[1]+'#'+match[2];
+        frame.allow='autoplay; fullscreen; picture-in-picture';
+        frame.allowFullscreen=true;
+        frame.referrerPolicy='no-referrer';
+        stage.append(frame);
+      }catch(err){stage.textContent='Could not create the MEGA player link. Open this file from the shared MEGA folder instead.';console.error(err)}
+    }
+  });
+  gallery.append(button);
+}
+async function start(){
+  try{
+    const folder=MegaFile.fromURL(FOLDER_URL);
+    folder.api.userAgent=null;
+    await folder.loadAttributes();
+    const files=allFiles(folder).sort((a,b)=>a.path.localeCompare(b.path,undefined,{numeric:true,sensitivity:'base'}));
+    if(!files.length){status.textContent='No supported media files were found.';return}
+    status.textContent=files.length+' media files indexed. Thumbnails and previews load on demand.';
+    const fragment=document.createDocumentFragment();
+    for(const entry of files){const holder=document.createElement('div');holder.style.display='contents';fragment.append(holder);await makeTileDetached(entry,holder)}
+    gallery.append(fragment);
+  }catch(err){
+    status.textContent='Could not read the MEGA folder. Check that the public link is active and try again.';
+    console.error(err);
+  }
+}
+async function makeTileDetached(entry,holder){
+  const before=gallery;const tileCount=gallery.children.length;
+  await makeTile(entry);
+  const tile=gallery.lastElementChild;
+  if(tile){tile.remove();holder.append(tile)}
+}
+start();
+</script>
+</body>
+</html>
