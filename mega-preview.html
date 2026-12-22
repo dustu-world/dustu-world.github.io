@@ -7,6 +7,12 @@
 <title>MEGA Gallery Preview</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#080808;color:#eee;font:15px system-ui,sans-serif}
+#gate{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:#050816aa;backdrop-filter:blur(24px)}
+#gate form{width:min(100%,380px);padding:30px;border:1px solid #ffffff2b;border-radius:18px;background:#101727;text-align:center;box-shadow:0 25px 90px #000b}
+#gate h2{margin:0 0 8px}#gate p{color:#aab5c9;font-size:14px}
+#passcode{width:100%;height:46px;padding:0 12px;background:#080d18;border:1px solid #45516a;border-radius:8px;color:white;font:inherit;text-align:center}
+#gate button{width:100%;height:44px;margin-top:10px;border:0;border-radius:8px;background:linear-gradient(100deg,#168bd1,#7956d9);color:white;font:inherit;font-weight:700;cursor:pointer}
+#gate-error{min-height:20px;margin-top:10px;color:#ff8295;font-size:13px}
 header{position:sticky;top:0;z-index:2;padding:16px 20px;background:#111e;border-bottom:1px solid #292929;backdrop-filter:blur(14px)}
 h1{margin:0;font-size:20px}#status{color:#aaa;margin-top:6px;font-size:13px}
 #gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:5px}
@@ -20,7 +26,8 @@ h1{margin:0;font-size:20px}#status{color:#aaa;margin-top:6px;font-size:13px}
 </style>
 </head>
 <body>
-<header><h1>MEGA media preview</h1><div id="status">Connecting to the shared folder…</div></header>
+<div id="gate"><form id="gate-form"><h2>Restricted gallery</h2><p>Enter the pass to continue.</p><input id="passcode" type="password" placeholder="Pass" autocomplete="current-password" required><button>Unlock</button><div id="gate-error" role="alert"></div></form></div>
+<header><h1>MEGA media preview</h1><div id="status">Locked</div></header>
 <main id="gallery"></main>
 <section id="viewer" role="dialog" aria-modal="true"><button id="close" aria-label="Close">×</button><div id="stage"></div></section>
 <script type="module">
@@ -34,6 +41,7 @@ const status = document.querySelector('#status');
 const viewer = document.querySelector('#viewer');
 const stage = document.querySelector('#stage');
 const objectUrls = new Set();
+const PASS_HASH = '629a11f4ae30b5b69b2ce8530976c700ae8bb8b4588045f8ec702cde116d77d5';
 
 function extension(name){return name.split('.').pop().toLowerCase()}
 function mediaType(file){const ext=extension(file.name);return IMAGE_EXT.has(ext)?'image':VIDEO_EXT.has(ext)?'video':null}
@@ -57,9 +65,18 @@ async function makeTile(entry){
   const type=mediaType(node);
   if(type==='image'){
     const img=document.createElement('img');img.alt=node.name;img.loading='lazy';img.dataset.file='1';button.append(img);
+    let loading=false;
     const observer=new IntersectionObserver(async records=>{
-      if(!records.some(r=>r.isIntersecting))return;observer.disconnect();
-      try{img.src=await imageObjectUrl(node)}catch(err){img.alt='Preview unavailable: '+node.name;console.error(err)}
+      const entry=records[0];
+      if(entry.isIntersecting&&!img.src&&!loading){
+        loading=true;
+        try{img.src=await imageObjectUrl(node)}catch(err){img.alt='Preview unavailable: '+node.name;console.error(err)}
+        finally{loading=false}
+      }else if(!entry.isIntersecting&&img.src){
+        const oldUrl=img.src;
+        img.removeAttribute('src');
+        URL.revokeObjectURL(oldUrl);objectUrls.delete(oldUrl);
+      }
     },{rootMargin:'250px'});observer.observe(img);
   }else{
     const marker=document.createElement('span');marker.className='type';marker.textContent='VIDEO';button.append(marker);
@@ -95,21 +112,21 @@ async function start(){
     const files=allFiles(folder).sort((a,b)=>a.path.localeCompare(b.path,undefined,{numeric:true,sensitivity:'base'}));
     if(!files.length){status.textContent='No supported media files were found.';return}
     status.textContent=files.length+' media files indexed. Thumbnails and previews load on demand.';
-    const fragment=document.createDocumentFragment();
-    for(const entry of files){const holder=document.createElement('div');holder.style.display='contents';fragment.append(holder);await makeTileDetached(entry,holder)}
-    gallery.append(fragment);
+    for(const entry of files) await makeTile(entry);
   }catch(err){
     status.textContent='Could not read the MEGA folder. Check that the public link is active and try again.';
     console.error(err);
   }
 }
-async function makeTileDetached(entry,holder){
-  const before=gallery;const tileCount=gallery.children.length;
-  await makeTile(entry);
-  const tile=gallery.lastElementChild;
-  if(tile){tile.remove();holder.append(tile)}
-}
-start();
+document.querySelector('#gate-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const input=document.querySelector('#passcode');
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input.value));
+  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+  if(hash===PASS_HASH){document.querySelector('#gate').remove();start()}
+  else{document.querySelector('#gate-error').textContent='Incorrect pass. Try again.';input.select()}
+});
+document.querySelector('#passcode').focus();
 </script>
 </body>
 </html>
