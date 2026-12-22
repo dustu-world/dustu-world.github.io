@@ -1,240 +1,133 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#080808">
-  <title>Gallery</title>
-  <style>
-    :root { color-scheme: dark; }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; min-height: 100%; background: #080808; }
-    body { color: #eee; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
-
-    body.locked { overflow: hidden; }
-    #access-gate {
-      position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
-      padding: 24px; background: rgba(4,7,18,.58); backdrop-filter: blur(22px);
-      -webkit-backdrop-filter: blur(22px);
-    }
-    #access-gate[hidden] { display: none; }
-    .gate-card {
-      width: min(100%, 390px); padding: 34px 28px; border: 1px solid rgba(255,255,255,.16);
-      border-radius: 18px; background: rgba(13,17,30,.88); box-shadow: 0 24px 90px rgba(0,0,0,.55);
-      text-align: center;
-    }
-    .gate-mark { font-size: 30px; margin-bottom: 12px; }
-    .gate-card h1 { margin: 0 0 8px; font-size: 23px; letter-spacing: .02em; }
-    .gate-card p { margin: 0 0 22px; color: #9da8bd; font-size: 14px; }
-    #passcode {
-      width: 100%; height: 48px; padding: 0 14px; border: 1px solid #39445d;
-      border-radius: 9px; outline: none; background: #090e1c; color: #fff;
-      font: inherit; font-size: 16px; text-align: center; letter-spacing: .18em;
-    }
-    #passcode:focus { border-color: #65c9ff; box-shadow: 0 0 0 3px rgba(101,201,255,.13); }
-    #unlock {
-      width: 100%; height: 46px; margin-top: 12px; border: 0; border-radius: 9px;
-      background: linear-gradient(100deg,#168bd1,#7956d9); color: white;
-      font: inherit; font-weight: 650; cursor: pointer;
-    }
-    #gate-error { min-height: 20px; margin-top: 12px; color: #ff7d91; font-size: 13px; }
-\n    #gallery {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 5px;
-      padding: 5px;
-      align-items: start;
-    }
-    .tile {
-      display: block; width: 100%; padding: 0; border: 0; background: #151515;
-      cursor: zoom-in; overflow: hidden; aspect-ratio: 1 / 1;
-    }
-    .tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
-    .tile:focus-visible, #viewer button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
-    #status { padding: 24px; color: #999; text-align: center; }
-    #viewer {
-      position: fixed; inset: 0; z-index: 10; display: none; place-items: center;
-      background: rgba(0,0,0,.96); padding: 48px 56px;
-    }
-    #viewer.open { display: grid; }
-    #media-stage { display:grid; place-items:center; width:100%; height:100%; min-width:0; min-height:0; }
-    #media-stage img, #media-stage video { display:block; max-width:100%; max-height:100%; object-fit:contain; }
-    .tile img, .tile video { display:block; width:100%; height:100%; object-fit:cover; }
-    #viewer button {
-      position: absolute; border: 0; color: white; background: rgba(40,40,40,.65);
-      width: 44px; height: 44px; border-radius: 50%; font-size: 25px; cursor: pointer;
-    }
-    #close { top: 14px; right: 14px; }
-    #prev { left: 12px; top: 50%; transform: translateY(-50%); }
-    #next { right: 12px; top: 50%; transform: translateY(-50%); }
-    @media (max-width: 900px) { #gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (max-width: 600px) {
-      #gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; padding: 3px; }
-      #viewer { padding: 48px 42px; }
-    }
-    @media (max-width: 340px) { #gallery { grid-template-columns: 1fr; } }
-    @media (prefers-reduced-motion: no-preference) { .tile img { transition: transform .25s ease; } .tile:hover img { transform: scale(1.025); } }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080808">
+<title>Media Wall</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#080808;color:#eee;font:15px system-ui,sans-serif}
+#gate{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:#050816aa;backdrop-filter:blur(24px)}
+#gate form{width:min(100%,380px);padding:30px;border:1px solid #ffffff2b;border-radius:18px;background:#101727;text-align:center;box-shadow:0 25px 90px #000b}
+#gate h2{margin:0 0 8px}#gate p{color:#aab5c9;font-size:14px}
+#passcode{width:100%;height:46px;padding:0 12px;background:#080d18;border:1px solid #45516a;border-radius:8px;color:white;font:inherit;text-align:center}
+#gate button{width:100%;height:44px;margin-top:10px;border:0;border-radius:8px;background:linear-gradient(100deg,#168bd1,#7956d9);color:white;font:inherit;font-weight:700;cursor:pointer}
+#gate-error{min-height:20px;margin-top:10px;color:#ff8295;font-size:13px}
+header{position:sticky;top:0;z-index:2;padding:16px 20px;background:#111e;border-bottom:1px solid #292929;backdrop-filter:blur(14px)}
+h1{margin:0;font-size:20px}#status{color:#aaa;margin-top:6px;font-size:13px}
+#gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:5px}
+.tile{position:relative;aspect-ratio:1;background:#171717;border:0;padding:0;overflow:hidden;color:#ddd;cursor:pointer}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}.tile .name{position:absolute;left:0;right:0;bottom:0;padding:24px 8px 8px;text-align:left;font-size:12px;overflow-wrap:anywhere;background:linear-gradient(transparent,#000c)}
+.tile .type{position:absolute;top:8px;left:8px;background:#000b;padding:4px 7px;border-radius:5px;font-size:11px}
+#viewer{display:none;position:fixed;inset:0;z-index:5;background:#000f;place-items:center;padding:55px 5vw}
+#viewer.open{display:grid}#stage{width:100%;height:100%;display:grid;place-items:center}#stage img,#stage iframe{max-width:100%;max-height:100%;width:min(100%,1200px);height:min(100%,85vh);object-fit:contain;border:0}
+#close{position:absolute;right:16px;top:12px;width:42px;height:42px;border:0;border-radius:50%;background:#333;color:white;font-size:24px;cursor:pointer}
+@media(max-width:900px){#gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:600px){#gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px}}
+</style>
 </head>
 <body>
-  <main id="gallery" aria-label="Image gallery"></main>
-  <div id="status" role="status">Loading images…</div>
+<div id="gate"><form id="gate-form"><h2>Restricted gallery</h2><p>Enter the pass to continue.</p><input id="passcode" type="password" placeholder="Pass" autocomplete="current-password" required><button>Unlock</button><div id="gate-error" role="alert"></div></form></div>
+<header><h1>Media Wall</h1><div id="status">Locked</div></header>
+<main id="gallery"></main>
+<section id="viewer" role="dialog" aria-modal="true"><button id="close" aria-label="Close">×</button><div id="stage"></div></section>
+<script>
+const FOLDER_URL = 'https://mega.nz/folder/Nc5mSRra#Si50QIBpwdszwbOVrRYJnA';
+const IMAGE_EXT = new Set(['jpg','jpeg','png','gif','webp','avif','bmp']);
+const VIDEO_EXT = new Set(['webm','mp4','m4v','mov','ogv']);
+const gallery = document.querySelector('#gallery');
+const status = document.querySelector('#status');
+const viewer = document.querySelector('#viewer');
+const stage = document.querySelector('#stage');
+const objectUrls = new Set();
+const PASS_HASH = '629a11f4ae30b5b69b2ce8530976c700ae8bb8b4588045f8ec702cde116d77d5';
 
-  <section id="viewer" aria-label="Image viewer" aria-modal="true" role="dialog">
-    <button id="close" aria-label="Close viewer">×</button>
-    <button id="prev" aria-label="Previous image">‹</button>
-    <div id="media-stage"></div>
-    <button id="next" aria-label="Next image">›</button>
-  </section>
+function extension(name){return name.split('.').pop().toLowerCase()}
+function mediaType(file){const ext=extension(file.name);return IMAGE_EXT.has(ext)?'image':VIDEO_EXT.has(ext)?'video':null}
+function mime(file){const ext=extension(file.name);return ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',avif:'image/avif',bmp:'image/bmp',webm:'video/webm',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',ogv:'video/ogg'})[ext]||'application/octet-stream'}
+function allFiles(folder,path=''){let out=[];for(const node of folder.children||[]){const next=path?path+'/'+node.name:node.name;if(node.directory)out=out.concat(allFiles(node,next));else if(mediaType(node))out.push({node,path:next});}return out}
+function openViewer(){viewer.classList.add('open')}
+function closeViewer(){viewer.classList.remove('open');stage.replaceChildren()}
+document.querySelector('#close').addEventListener('click',closeViewer);
+viewer.addEventListener('click',e=>{if(e.target===viewer)closeViewer()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeViewer()});
+window.addEventListener('beforeunload',()=>objectUrls.forEach(URL.revokeObjectURL));
 
-  <script>
-    (() => {
-      const OWNER = 'dustu-world';
-      const REPO = 'dustu-world.github.io';
-      const BRANCH = 'main';
-      const RAW = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/`;
-      const MANIFEST = RAW + 'images.json';
-      const IMAGE_EXT = new Set(['jpg','jpeg','png','gif','webp','avif','bmp','svg']);
-      const VIDEO_EXT = new Set(['webm','mp4','m4v','mov','ogv']);
-      const gallery = document.getElementById('gallery');
-      const status = document.getElementById('status');
-      const viewer = document.getElementById('viewer');
-      const stage = document.getElementById('media-stage');
-      let items = [], current = 0;
-
-      function extension(name) { return name.split('.').pop().toLowerCase(); }
-      function kind(name) {
-        const ext = extension(name);
-        if (ext === 'b64') return 'image';
-        if (IMAGE_EXT.has(ext)) return 'image';
-        if (VIDEO_EXT.has(ext)) return 'video';
-        return null;
+async function imageObjectUrl(file){
+  const data=await file.downloadBuffer();
+  const blob=new Blob([data],{type:mime(file)});
+  const url=URL.createObjectURL(blob);objectUrls.add(url);return url;
+}
+async function makeTile(entry){
+  const {node,path}=entry;
+  const button=document.createElement('button');button.className='tile';button.type='button';button.title=path;
+  const type=mediaType(node);
+  if(type==='image'){
+    const img=document.createElement('img');img.alt=node.name;img.loading='lazy';img.dataset.file='1';button.append(img);
+    let loading=false;
+    const observer=new IntersectionObserver(async records=>{
+      const entry=records[0];
+      if(entry.isIntersecting&&!img.src&&!loading){
+        loading=true;
+        try{img.src=await imageObjectUrl(node)}catch(err){img.alt='Preview unavailable: '+node.name;console.error(err)}
+        finally{loading=false}
+      }else if(!entry.isIntersecting&&img.src){
+        const oldUrl=img.src;
+        img.removeAttribute('src');
+        URL.revokeObjectURL(oldUrl);objectUrls.delete(oldUrl);
       }
-      function directUrl(file) {
-        return RAW + file.split('/').map(encodeURIComponent).join('/');
-      }
-      async function b64Url(file) {
-        const response = await fetch(directUrl(file));
-        if (!response.ok) throw new Error('Could not load ' + file);
-        const text = (await response.text()).trim();
-        const match = text.match(/^data:(image\/[a-z0-9.+-]+);base64,/i);
-        const base64 = text.replace(/^data:[^,]+,/i, '').replace(/\s/g, '');
-        const mime = match ? match[1].toLowerCase()
-          : base64.startsWith('/9j/') ? 'image/jpeg'
-          : base64.startsWith('iVBORw0KGgo') ? 'image/png'
-          : base64.startsWith('R0lGOD') ? 'image/gif'
-          : base64.startsWith('UklGR') ? 'image/webp'
-          : base64.startsWith('Qk') ? 'image/bmp'
-          : 'application/octet-stream';
-        return `data:${mime};base64,${base64}`;
-      }
-      function source(file) { return extension(file) === 'b64' ? b64Url(file) : Promise.resolve(directUrl(file)); }
-      function makeMedia(file, thumbnail=false) {
-        const type = kind(file);
-        const el = document.createElement(type === 'video' ? 'video' : 'img');
-        if (type === 'video') {
-          el.muted = thumbnail;
-          el.loop = thumbnail;
-          el.autoplay = thumbnail;
-          el.playsInline = true;
-          el.controls = !thumbnail;
-          if (thumbnail) el.preload = 'metadata';
-        } else {
-          el.alt = file;
-          if (thumbnail) { el.loading = 'lazy'; el.decoding = 'async'; }
-        }
-        el.setAttribute('aria-label', file);
-        return el;
-      }
-      async function setSource(el, file) {
-        el.src = await source(file);
-        if (el.tagName === 'VIDEO' && el.muted) el.play().catch(() => {});
-      }
-      async function show(index) {
-        if (!items.length) return;
-        current = (index + items.length) % items.length;
-        stage.replaceChildren();
-        const el = makeMedia(items[current], false);
-        stage.appendChild(el);
-        viewer.classList.add('open');
-        try { await setSource(el, items[current]); }
-        catch (error) { console.error(error); el.alt = 'Could not load ' + items[current]; }
-      }
-      function close() {
-        viewer.classList.remove('open');
-        stage.replaceChildren();
-      }
-      async function build() {
-        try {
-          const response = await fetch(MANIFEST + '?v=' + Date.now(), {cache:'no-store'});
-          if (!response.ok) throw new Error('Manifest returned ' + response.status);
-          const names = await response.json();
-          items = names.filter(name => typeof name === 'string' && kind(name))
-            .sort((a,b) => a.localeCompare(b, undefined, {numeric:true}));
-          if (!items.length) { status.textContent = 'No supported media files found in the repository root.'; return; }
-          const fragment = document.createDocumentFragment();
-          items.forEach((file,index) => {
-            const button = document.createElement('button');
-            button.className = 'tile'; button.type = 'button';
-            button.setAttribute('aria-label','Open ' + file);
-            const media = makeMedia(file,true);
-            button.appendChild(media);
-            media.__galleryFile = file;
-            button.addEventListener('click', () => show(index));
-            fragment.appendChild(button);
-            observer.observe(media);
-          });
-          gallery.appendChild(fragment);
-          status.remove();
-        } catch (error) {
-          status.textContent = 'Could not load the media list. Refresh and check the repository Actions workflow.';
-          console.error(error);
-        }
-      }
-      const observer = new IntersectionObserver(entries => {
-        entries.forEach(entry => {
-          if (!entry.isIntersecting) return;
-          const file = entry.target.__galleryFile;
-          if (file) {
-            setSource(entry.target,file).catch(console.error);
-            observer.unobserve(entry.target);
-          }
-        });
-      }, {rootMargin:'300px'});
-      document.getElementById('close').addEventListener('click',close);
-      document.getElementById('prev').addEventListener('click',()=>show(current-1));
-      document.getElementById('next').addEventListener('click',()=>show(current+1));
-      viewer.addEventListener('click',event=>{if(event.target===viewer)close();});
-      document.addEventListener('keydown',event=>{
-        if (!viewer.classList.contains('open')) return;
-        if (event.key==='Escape') close();
-        if (event.key==='ArrowLeft') show(current-1);
-        if (event.key==='ArrowRight') show(current+1);
-      });
-      const gate = document.getElementById('access-gate');
-      const gateForm = document.getElementById('gate-form');
-      const passInput = document.getElementById('passcode');
-      const gateError = document.getElementById('gate-error');
-      const PASS_HASH = '629a11f4ae30b5b69b2ce8530976c700ae8bb8b4588045f8ec702cde116d77d5';
-      gateForm.addEventListener('submit', async event => {
-        event.preventDefault();
-        const pass = passInput.value;
-        const bytes = new TextEncoder().encode(pass);
-        const digest = await crypto.subtle.digest('SHA-256', bytes);
-        const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('');
-        if (hash === PASS_HASH) {
-          gate.hidden = true;
-          document.body.classList.remove('locked');
-          gateError.textContent = '';
-          passInput.value = '';
-          build();
-        } else {
-          gateError.textContent = 'Incorrect pass. Try again.';
-          passInput.select();
-        }
-      });
-      passInput.focus();
-    })();
-  </script>
+    },{rootMargin:'250px'});observer.observe(img);
+  }else{
+    const marker=document.createElement('span');marker.className='type';marker.textContent='VIDEO';button.append(marker);
+  }
+  const label=document.createElement('span');label.className='name';label.textContent=path;button.append(label);
+  button.addEventListener('click',async()=>{
+    stage.replaceChildren();openViewer();
+    if(type==='image'){
+      const img=document.createElement('img');img.alt=node.name;img.style.maxWidth='100%';img.style.maxHeight='100%';stage.append(img);
+      try{img.src=await imageObjectUrl(node)}catch(err){status.textContent='Could not decrypt '+path;console.error(err)}
+    }else{
+      status.textContent='Preparing MEGA video player for '+path+'…';
+      try{
+        const shareUrl=await node.link();
+        const parts=shareUrl.split('/file/')[1]?.split('#');
+        const match=parts && parts.length===2 ? parts : null;
+        if(!match)throw new Error('MEGA did not return a file share URL');
+        const frame=document.createElement('iframe');
+        frame.src='https://mega.nz/embed/'+match[0]+'#'+match[1];
+        frame.allow='autoplay; fullscreen; picture-in-picture';
+        frame.allowFullscreen=true;
+        frame.referrerPolicy='no-referrer';
+        stage.append(frame);
+      }catch(err){stage.textContent='Could not create the MEGA player link. Open this file from the shared MEGA folder instead.';console.error(err)}
+    }
+  });
+  gallery.append(button);
+}
+async function start(){
+  try{
+    status.textContent='Loading MEGA library…';
+    const { File: MegaFile } = await import('https://unpkg.com/megajs@1/dist/main.browser-es.mjs');
+    const folder=MegaFile.fromURL(FOLDER_URL);
+    folder.api.userAgent=null;
+    await folder.loadAttributes();
+    const files=allFiles(folder).sort((a,b)=>a.path.localeCompare(b.path,undefined,{numeric:true,sensitivity:'base'}));
+    if(!files.length){status.textContent='No supported media files were found.';return}
+    status.textContent=files.length+' media files';
+    for(const entry of files) await makeTile(entry);
+  }catch(err){
+    status.textContent='Could not read the MEGA folder. Check that the public link is active and try again.';
+    console.error(err);
+  }
+}
+document.querySelector('#gate-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const input=document.querySelector('#passcode');
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input.value));
+  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+  if(hash===PASS_HASH){document.querySelector('#gate').remove();start()}
+  else{document.querySelector('#gate-error').textContent='Incorrect pass. Try again.';input.select()}
+});
+document.querySelector('#passcode').focus();
+</script>
 </body>
 </html>
