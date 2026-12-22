@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090909">
+<title></title>
+<style>
+:root{color-scheme:dark;background:#090909}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#090909}
+.gallery{width:min(100%,1720px);margin:auto;padding:clamp(7px,1.2vw,18px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(7px,1vw,15px);align-items:start}
+.tile{display:block;width:100%;padding:0;border:0;background:#151515;cursor:zoom-in;overflow:hidden;border-radius:2px;line-height:0;min-height:120px}
+.tile img{display:block;width:100%;height:auto;min-height:120px;object-fit:cover;opacity:0;transition:opacity .3s ease,transform .4s ease}.tile img.ready{opacity:1}.tile:hover img{transform:scale(1.018)}
+.viewer{position:fixed;inset:0;z-index:5;display:none;align-items:center;justify-content:center;padding:4vw;background:rgba(0,0,0,.96)}.viewer.open{display:flex}.viewer img{max-width:100%;max-height:92vh;object-fit:contain}
+.viewer button{position:absolute;border:0;color:white;background:rgba(255,255,255,.1);width:44px;height:44px;border-radius:50%;cursor:pointer;font:24px/1 system-ui;display:grid;place-items:center}.close{top:18px;right:18px}.previous{left:18px;top:50%;transform:translateY(-50%)}.next{right:18px;top:50%;transform:translateY(-50%)}
+button:focus-visible{outline:2px solid white;outline-offset:4px}
+@media(max-width:1050px){.gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:680px){.gallery{grid-template-columns:repeat(2,minmax(0,1fr));padding:6px;gap:6px}}@media(max-width:360px){.gallery{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){*{transition-duration:.01ms!important}}
+</style></head><body>
+<main class="gallery" id="gallery" aria-label="Image gallery">
+<button class="tile" type="button" aria-label="Open image 1"><img data-file="i1.b64" alt="" loading="lazy"></button>
+<button class="tile" type="button" aria-label="Open image 2"><img data-file="i2.b64" alt="" loading="lazy"></button>
+<button class="tile" type="button" aria-label="Open image 3"><img data-file="i3.b64" alt="" loading="lazy"></button>
+<button class="tile" type="button" aria-label="Open image 4"><img data-file="i4.b64" alt="" loading="lazy"></button>
+<button class="tile" type="button" aria-label="Open image 5"><img data-file="i5.b64" alt="" loading="lazy"></button>
+<button class="tile" type="button" aria-label="Open image 6"><img data-file="i6.b64" alt="" loading="lazy"></button>
+<button class="tile" type="button" aria-label="Open image 7"><img data-file="i7.b64" alt="" loading="lazy"></button>
+<button class="tile" type="button" aria-label="Open image 8"><img data-file="i8.b64" alt="" loading="lazy"></button>
+<button class="tile" type="button" aria-label="Open image 9"><img data-file="i9..b64" alt="" loading="lazy"></button>
+<button class="tile" type="button" aria-label="Open image 10"><img data-file="i10.b64" alt="" loading="lazy"></button>
+<button class="tile" type="button" aria-label="Open image 11"><img data-file="i11.b64" alt="" loading="lazy"></button>
+</main>
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Image viewer"><button class="close" id="close" aria-label="Close">×</button><button class="previous" id="previous" aria-label="Previous image">‹</button><img id="large" alt=""><button class="next" id="next" aria-label="Next image">›</button></div>
+<script>
+const images=[...document.querySelectorAll('.tile img')],viewer=document.getElementById('viewer'),large=document.getElementById('large');let active=0;const loads=new WeakMap();
+function loadImage(img){if(img.dataset.loaded==='yes')return Promise.resolve();if(loads.has(img))return loads.get(img);const task=(async()=>{try{const r=await fetch('./'+encodeURIComponent(img.dataset.file));if(!r.ok)throw Error('Image unavailable');let s=(await r.text()).trim();if(s.startsWith('data:'))s=s.slice(s.indexOf(',')+1);img.src='data:image/png;base64,'+s;await img.decode();img.classList.add('ready');img.dataset.loaded='yes'}catch(e){loads.delete(img);throw e}})();loads.set(img,task);return task}
+const observer=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){loadImage(e.target);observer.unobserve(e.target)}}),{rootMargin:'500px'});images.forEach(i=>observer.observe(i));
+function show(n){active=(n+images.length)%images.length;loadImage(images[active]).then(()=>{large.src=images[active].src});viewer.classList.add('open');document.body.style.overflow='hidden'}
+function close(){viewer.classList.remove('open');document.body.style.overflow='';large.removeAttribute('src')}
+images.forEach((img,i)=>img.closest('button').addEventListener('click',()=>show(i)));document.getElementById('close').onclick=close;document.getElementById('previous').onclick=()=>show(active-1);document.getElementById('next').onclick=()=>show(active+1);viewer.addEventListener('click',e=>{if(e.target===viewer)close()});document.addEventListener('keydown',e=>{if(!viewer.classList.contains('open'))return;if(e.key==='Escape')close();if(e.key==='ArrowLeft')show(active-1);if(e.key==='ArrowRight')show(active+1)});
+</script></body></html>
