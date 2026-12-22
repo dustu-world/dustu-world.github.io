@@ -30,11 +30,13 @@ nav input{flex:1;min-width:150px}nav select{max-width:100%;min-width:150px}nav b
 #single{padding:16px;text-align:center}#single img,#single video{max-width:100%;max-height:78vh;object-fit:contain}
 #single a{color:#80caff}#single[hidden],#gallery[hidden],nav[hidden]{display:none}
 #single h2{overflow-wrap:anywhere}#single .back{display:inline-block;margin:8px}
+.tags{position:absolute;top:6px;right:6px;max-width:85%;background:#000b;color:#bce5ff;border-radius:6px;padding:4px 6px;font-size:11px;pointer-events:none}.tags:empty{display:none}
+#single .taglist{margin:12px;color:#bce5ff}#ai-status{font-size:12px;color:#9eb8d4}#ai-status:empty{display:none}
 </style>
 </head>
 <body>
 <div id="gate"><form id="gate-form"><h2>Restricted gallery</h2><p>Enter the pass to continue.</p><input id="passcode" type="password" placeholder="Pass" autocomplete="current-password" required><button>Unlock</button><div id="gate-error" role="alert"></div></form></div>
-<header><h1>Media Wall</h1><div id="status">Locked</div><nav id="tools" hidden><select id="directory" aria-label="Directory"></select><button id="random" type="button">Random</button><input id="search" type="search" placeholder="Search media…" aria-label="Search media"></nav></header>
+<header><h1>Media Wall</h1><div id="status">Locked</div><div id="ai-status" role="status"></div><nav id="tools" hidden><select id="directory" aria-label="Directory"></select><button id="random" type="button">Random</button><input id="search" type="search" placeholder="Search media…" aria-label="Search media"></nav></header>
 <main id="gallery"></main><main id="single" hidden></main>
 <section id="viewer" role="dialog" aria-modal="true"><button id="close" aria-label="Close">×</button><div id="stage"></div></section>
 <script>
@@ -62,7 +64,7 @@ function collect(folder,path=''){
   }
 }
 function mediaURL(path){return location.pathname+'?media='+encodeURIComponent(path).replace(/%2E/gi,'.')}
-function selected(){return files.filter(e=>(!currentFolder||e.path.startsWith(currentFolder+'/'))&&e.path.toLowerCase().includes(query))}
+function selected(){return files.filter(e=>(!currentFolder||e.path.startsWith(currentFolder+'/'))&&(e.path.toLowerCase().includes(query)||(e.tags||[]).some(t=>t.includes(query))))}
 function render(){
   if(activeObserver)activeObserver.disconnect();
   gallery.replaceChildren();
@@ -84,6 +86,7 @@ function route(){
   const title=document.createElement('h2');title.textContent=entry.path;single.append(title);
   const holder=document.createElement('div');holder.textContent='Loading media…';single.append(holder);
   const link=document.createElement('a');link.href=mediaURL(entry.path);link.textContent='Direct page link: '+entry.node.name;single.append(link);
+  const tags=document.createElement('div');tags.className='taglist';tags.textContent=(entry.tags||[]).join(' · ');single.append(tags);
   status.textContent='Viewing one media file';
   if(mediaType(entry.node)==='image'){
     imageObjectUrl(entry.node).then(url=>{const img=document.createElement('img');img.src=url;img.alt=entry.node.name;holder.replaceChildren(img)}).catch(()=>holder.textContent='Could not load media.');
@@ -97,6 +100,42 @@ directory.onchange=()=>{currentFolder=directory.value;render()};
 search.oninput=()=>{query=search.value.trim().toLowerCase();render()};
 document.querySelector('#random').onclick=()=>{const list=selected();if(list.length)navigate(list[Math.floor(Math.random()*list.length)].path)};
 window.addEventListener('beforeunload',()=>objectUrls.forEach(URL.revokeObjectURL));
+
+
+const aiStatus=document.querySelector('#ai-status');
+const aiQueue=[];let aiBusy=false, aiModel=null, aiFailed=false;
+const aiVersion='mobilevit-v1:';
+function cachedTags(path){try{return JSON.parse(localStorage.getItem(aiVersion+path)||'null')}catch{return null}}
+function saveTags(entry,tags){entry.tags=tags;try{localStorage.setItem(aiVersion+entry.path,JSON.stringify(tags))}catch{}if(entry.tagEl)entry.tagEl.textContent=tags.join(' · ')}
+const aiObserver=new IntersectionObserver(records=>{for(const r of records){if(r.isIntersecting){const e=r.target._aiEntry;aiObserver.unobserve(r.target);if(e&&!e.tags&&!e.queued){e.queued=true;aiQueue.push(e);runAI()}}}},{rootMargin:'100px'});
+function watchAI(button,entry){if(!entry.tags)entry.tags=cachedTags(entry.path);if(entry.tags){if(entry.tagEl)entry.tagEl.textContent=entry.tags.join(' · ');return}button._aiEntry=entry;aiObserver.observe(button)}
+async function videoFrame(node){
+  const data=await node.downloadBuffer();const url=URL.createObjectURL(new Blob([data],{type:mime(node)}));
+  try{return await new Promise((resolve,reject)=>{
+    const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';
+    const timer=setTimeout(()=>reject(new Error('Video frame timeout')),20000);
+    const capture=()=>{try{const canvas=document.createElement('canvas');canvas.width=v.videoWidth;canvas.height=v.videoHeight;if(!canvas.width)throw Error('No video frame');canvas.getContext('2d').drawImage(v,0,0);clearTimeout(timer);resolve(canvas.toDataURL('image/jpeg',0.8))}catch(e){clearTimeout(timer);reject(e)}};
+    v.onloadeddata=capture;v.onerror=()=>{clearTimeout(timer);reject(Error('Video decode failed'))};v.src=url;
+  })}finally{URL.revokeObjectURL(url)}
+}
+async function runAI(){
+  if(aiBusy||aiFailed)return;aiBusy=true;
+  try{
+    if(!aiModel){aiStatus.textContent='AI: downloading model…';const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2');aiModel=await pipeline('image-classification','Xenova/mobilevit-x-small',{dtype:'q8',device:'wasm'});}
+    while(aiQueue.length){
+      const e=aiQueue.shift();aiStatus.textContent='AI: tagging '+e.node.name+' ('+aiQueue.length+' queued)';
+      let url=null;
+      try{
+        if(mediaType(e.node)==='image')url=await imageObjectUrl(e.node);else url=await videoFrame(e.node);
+        const result=await aiModel(url,{top_k:5});
+        saveTags(e,result.filter(x=>x.score>=0.05).map(x=>x.label.toLowerCase()));
+      }catch(err){console.warn('AI tagging failed',e.path,err);e.queued=false}
+      finally{if(url&&url.startsWith('blob:')){URL.revokeObjectURL(url);objectUrls.delete(url)}}
+    }
+    aiStatus.textContent='AI tagging ready';
+  }catch(err){aiFailed=true;aiStatus.textContent='AI unavailable — reload to retry';console.error(err)}
+  finally{aiBusy=false}
+}
 
 async function imageObjectUrl(file){
   const data=await file.downloadBuffer();
@@ -125,8 +164,10 @@ async function makeTile(entry){
   }else{
     const marker=document.createElement('span');marker.className='type';marker.textContent='VIDEO';button.append(marker);
   }
+  const tagEl=document.createElement('span');tagEl.className='tags';tagEl.textContent=(entry.tags||[]).join(' · ');button.append(tagEl);entry.tagEl=tagEl;
   const label=document.createElement('span');label.className='name';label.textContent=path;button.append(label);
   button.addEventListener('click',()=>navigate(path));
+  watchAI(button,entry);
   gallery.append(button);
 }
 async function start(){
