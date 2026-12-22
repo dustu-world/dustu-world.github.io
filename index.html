@@ -91,12 +91,7 @@ function route(){
   const tags=document.createElement('div');tags.className='taglist';tags.textContent=(entry.tags||[]).join(' · ');entry.tagEl=tags;single.append(tags);
   status.textContent='Viewing one media file';
   addCaptionPanel(entry);
-  if(mediaType(entry.node)==='image'){
-    imageObjectUrl(entry.node).then(url=>{const img=document.createElement('img');img.src=url;img.alt=entry.node.name;holder.replaceChildren(img)}).catch(()=>holder.textContent='Could not load media.');
-  }else{
-    const video=document.createElement('video');video.controls=true;video.playsInline=true;holder.replaceChildren(video);
-    entry.node.downloadBuffer().then(data=>{const url=URL.createObjectURL(new Blob([data],{type:mime(entry.node)}));objectUrls.add(url);video.src=url}).catch(()=>holder.textContent='Could not load video.');
-  }
+  loadSingleMedia(holder,entry);
 }
 window.addEventListener('popstate',()=>{if(files.length)route()});
 directory.onchange=()=>{currentFolder=directory.value;render()};
@@ -113,7 +108,7 @@ function saveTags(entry,tags){entry.tags=tags;try{localStorage.setItem(aiVersion
 const aiObserver=new IntersectionObserver(records=>{for(const r of records){if(r.isIntersecting){const e=r.target._aiEntry;aiObserver.unobserve(r.target);if(e&&!e.tags&&!e.queued){e.queued=true;aiQueue.push(e);runAI()}}}},{rootMargin:'100px'});
 function watchAI(button,entry){if(!entry.tags)entry.tags=cachedTags(entry.path);if(entry.tags){if(entry.tagEl)entry.tagEl.textContent=entry.tags.join(' · ');return}button._aiEntry=entry;aiObserver.observe(button)}
 async function videoFrame(node){
-  const data=await node.downloadBuffer();const url=URL.createObjectURL(new Blob([data],{type:mime(node)}));
+  const data=await downloadMedia(node);const url=URL.createObjectURL(new Blob([data],{type:mime(node)}));
   try{return await new Promise((resolve,reject)=>{
     const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';
     const timer=setTimeout(()=>reject(new Error('Video frame timeout')),20000);
@@ -176,8 +171,42 @@ function addCaptionPanel(entry){
   };
 }
 
+// Limit simultaneous MEGA transfers and retry transient failures.
+let transfers=0;const waiting=[];
+async function downloadMedia(node){
+  if(transfers>=3)await new Promise(resolve=>waiting.push(resolve));
+  else transfers++;
+  try{
+    let last;
+    for(let attempt=0;attempt<3;attempt++){
+      try{return await node.downloadBuffer()}
+      catch(err){last=err;if(attempt<2)await new Promise(r=>setTimeout(r,1000*(attempt+1)))}
+    }
+    throw last;
+  }finally{const next=waiting.shift();if(next)next();else transfers--}
+}
+function mediaError(holder,entry,message){
+  holder.replaceChildren();
+  const note=document.createElement('p');note.textContent=message;
+  const retry=document.createElement('button');retry.type='button';retry.className='back';retry.textContent='Retry loading';
+  retry.onclick=()=>{holder.textContent='Loading media…';loadSingleMedia(holder,entry)};
+  holder.append(note,retry);
+}
+function loadSingleMedia(holder,entry){
+  if(mediaType(entry.node)==='image'){
+    imageObjectUrl(entry.node).then(url=>{
+      const img=document.createElement('img');img.alt=entry.node.name;
+      img.onerror=()=>{URL.revokeObjectURL(url);objectUrls.delete(url);mediaError(holder,entry,'Image could not be decoded by this browser.')};
+      img.src=url;holder.replaceChildren(img);
+    }).catch(()=>mediaError(holder,entry,'Could not download image.'));
+  }else{
+    const video=document.createElement('video');video.controls=true;video.playsInline=true;holder.replaceChildren(video);
+    video.onerror=()=>mediaError(holder,entry,'Video could not be played. Its codec may not be supported.');
+    downloadMedia(entry.node).then(data=>{const url=URL.createObjectURL(new Blob([data],{type:mime(entry.node)}));objectUrls.add(url);video.src=url}).catch(()=>mediaError(holder,entry,'Could not download video.'));
+  }
+}
 async function imageObjectUrl(file){
-  const data=await file.downloadBuffer();
+  const data=await downloadMedia(file);
   const blob=new Blob([data],{type:mime(file)});
   const url=URL.createObjectURL(blob);objectUrls.add(url);return url;
 }
