@@ -27,7 +27,7 @@ jobs:
               key=str.casefold
           )
           Path('images.json').write_text(
-              json.dumps(files, indent=2) + '\\n',
+              json.dumps(files, indent=2) + '\n',
               encoding='utf-8'
           )
           PY
