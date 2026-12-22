@@ -88,7 +88,7 @@ function route(){
   const title=document.createElement('h2');title.textContent=entry.path;single.append(title);
   const holder=document.createElement('div');holder.textContent='Loading media…';single.append(holder);
   const link=document.createElement('a');link.href=mediaURL(entry.path);link.textContent='Direct page link: '+entry.node.name;single.append(link);
-  const tags=document.createElement('div');tags.className='taglist';tags.textContent=(entry.tags||[]).join(' · ');single.append(tags);
+  const tags=document.createElement('div');tags.className='taglist';tags.textContent=(entry.tags||[]).join(' · ');entry.tagEl=tags;single.append(tags);
   status.textContent='Viewing one media file';
   addCaptionPanel(entry);
   if(mediaType(entry.node)==='image'){
@@ -203,7 +203,7 @@ async function makeTile(entry){
   }else{
     const marker=document.createElement('span');marker.className='type';marker.textContent='VIDEO';button.append(marker);
   }
-  const tagEl=document.createElement('span');tagEl.className='tags';tagEl.textContent=(entry.tags||[]).join(' · ');button.append(tagEl);entry.tagEl=tagEl;
+  const tagEl=document.createElement('span');tagEl.className='tags';tagEl.textContent=(entry.tags||[]).join(' · ');entry.tagEl=tagEl;
   const label=document.createElement('span');label.className='name';label.textContent=path;button.append(label);
   button.addEventListener('click',()=>navigate(path));
   watchAI(button,entry);
