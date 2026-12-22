@@ -32,6 +32,8 @@ nav input{flex:1;min-width:150px}nav select{max-width:100%;min-width:150px}nav b
 #single h2{overflow-wrap:anywhere}#single .back{display:inline-block;margin:8px}
 .tags{position:absolute;top:6px;right:6px;max-width:85%;background:#000b;color:#bce5ff;border-radius:6px;padding:4px 6px;font-size:11px;pointer-events:none}.tags:empty{display:none}
 #single .taglist{margin:12px;color:#bce5ff}#ai-status{font-size:12px;color:#9eb8d4}#ai-status:empty{display:none}
+#caption-panel{max-width:760px;margin:20px auto;text-align:left;background:#151b28;border:1px solid #39455b;border-radius:14px;padding:18px}
+#caption-panel h3{margin:0 0 10px}#caption-panel button{background:#263b59;color:#fff;border:1px solid #54769c;border-radius:8px;padding:10px 14px;cursor:pointer;font:inherit}#caption-panel button:disabled{opacity:.6;cursor:wait}#caption-panel p{white-space:pre-wrap;line-height:1.5}#caption-panel .hint{color:#aab5c9;font-size:13px}
 </style>
 </head>
 <body>
@@ -88,6 +90,7 @@ function route(){
   const link=document.createElement('a');link.href=mediaURL(entry.path);link.textContent='Direct page link: '+entry.node.name;single.append(link);
   const tags=document.createElement('div');tags.className='taglist';tags.textContent=(entry.tags||[]).join(' · ');single.append(tags);
   status.textContent='Viewing one media file';
+  addCaptionPanel(entry);
   if(mediaType(entry.node)==='image'){
     imageObjectUrl(entry.node).then(url=>{const img=document.createElement('img');img.src=url;img.alt=entry.node.name;holder.replaceChildren(img)}).catch(()=>holder.textContent='Could not load media.');
   }else{
@@ -135,6 +138,42 @@ async function runAI(){
     aiStatus.textContent='AI tagging ready';
   }catch(err){aiFailed=true;aiStatus.textContent='AI unavailable — reload to retry';console.error(err)}
   finally{aiBusy=false}
+}
+
+
+const captionCache='scene-caption-v1:';
+let captionModel=null, captionLoading=null;
+function readCaption(path){try{return localStorage.getItem(captionCache+path)||''}catch{return ''}}
+function addCaptionPanel(entry){
+  const panel=document.createElement('section');panel.id='caption-panel';
+  const heading=document.createElement('h3');heading.textContent='AI scene, action & description';
+  const output=document.createElement('p');output.setAttribute('aria-live','polite');
+  const hint=document.createElement('p');hint.className='hint';hint.textContent='Local AI captioning. Videos are described from one frame, not the full motion. Results may be inaccurate.';
+  const button=document.createElement('button');button.type='button';button.textContent='Generate description';
+  const cached=readCaption(entry.path);if(cached){output.textContent=cached;button.textContent='Regenerate'}
+  panel.append(heading,output,button,hint);single.append(panel);
+  button.onclick=async()=>{
+    button.disabled=true;output.textContent='Loading caption model (first use may take a while)…';
+    let url=null;
+    try{
+      if(!captionModel){
+        if(!captionLoading)captionLoading=(async()=>{
+          const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2');
+          return await pipeline('image-to-text','Xenova/vit-gpt2-image-captioning',{dtype:'q8',device:'wasm'});
+        })().catch(err=>{captionLoading=null;throw err});
+        captionModel=await captionLoading;
+      }
+      output.textContent='Analyzing media…';
+      url=mediaType(entry.node)==='image'?await imageObjectUrl(entry.node):await videoFrame(entry.node);
+      const result=await captionModel(url,{max_new_tokens:64});
+      const caption=(Array.isArray(result)?result[0]:result)?.generated_text?.trim();
+      if(!caption)throw Error('Empty caption');
+      output.textContent=caption;
+      try{localStorage.setItem(captionCache+entry.path,output.textContent)}catch{}
+      button.textContent='Regenerate';
+    }catch(err){console.error('Caption generation failed',err);output.textContent='Caption generation failed. Check your connection and browser support, then retry.';button.textContent='Retry'}
+    finally{if(url&&url.startsWith('blob:')){URL.revokeObjectURL(url);objectUrls.delete(url)}button.disabled=false}
+  };
 }
 
 async function imageObjectUrl(file){
