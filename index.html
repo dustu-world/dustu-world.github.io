@@ -60,7 +60,7 @@ function collect(folder,path=''){
   for(const node of folder.children||[]){
     const p=path?path+'/'+node.name:node.name;
     if(node.directory){folders.push(p);collect(node,p)}
-    else if(mediaType(node))files.push({node,path:p});
+    else if(mediaType(node))files.push({node,path:p,tags:cachedTags(p)});
   }
 }
 function mediaURL(path){return location.pathname+'?media='+encodeURIComponent(path).replace(/%2E/gi,'.')}
